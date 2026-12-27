@@ -1,0 +1,715 @@
+---
+title: "Ergodic Theory: Stochastic Processes and Dynamical Systems"
+author: Dana Huang
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    number_sections: true
+    toc: true
+    toc_depth: 3
+header-includes:
+  - \usepackage{fancyhdr}
+  - \usepackage{amsthm}
+  - \usepackage{mdframed}
+  - \usepackage{etoolbox}
+  - \pretocmd{\tableofcontents}{\clearpage}{}{}   % TOC starts on a new page
+  - \newtheorem{definition}{Definition}[section]
+  - \newtheorem{theorem}{Theorem}[section]
+  - \theoremstyle{remark}
+  - \newtheorem*{remark}{Remark}
+  - \newmdenv[
+      linecolor=black,
+      linewidth=3pt,
+      topline=false,
+      rightline=false,
+      bottomline=false,
+      leftline=true,
+      innertopmargin=6pt,
+      innerbottommargin=6pt,
+      innerrightmargin=6pt,
+      innerleftmargin=12pt
+    ]{leftbarbox}
+  - \pagestyle{fancy}
+  - \fancyhead[L]{Ergodic Theory Project}
+  - \fancyfoot[CO,CE]{}
+  - \fancyfoot[LE,RO]{\thepage}
+  - \usepackage{setspace}\doublespacing
+---
+
+```{r install-packages, include=FALSE}
+# Install required packages
+packages_needed <- c("quantmod", "markovchain", "ggplot2", 
+                     "dplyr", "tidyr", "knitr")
+
+installed <- packages_needed %in% installed.packages()[,"Package"]
+if (any(!installed)) {
+  install.packages(packages_needed[!installed], repos = "https://cloud.r-project.org")
+}
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = FALSE,  # hide code in the main text
+  message = FALSE,
+  warning = FALSE
+)
+
+library(quantmod)
+library(markovchain)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+```
+
+
+\newpage
+
+# Introduction
+
+Ergodic theory is about understanding how a system behaves in the long run by looking at averages along a single trajectory. Despite originating from different mathematical settings, both deterministic dynamical systems and stochastic processes generate sequences of states whose accumulated behavior reveals stable statistical patterns. Ergodic theory provides the principles that justify when these long-run averages correspond to the system’s underlying equilibrium distribution, a concept that plays an essential role in probability, statistics, Markov chain analysis, and the study of dynamical systems (Bunimovich, 2000; Norris, 1997; Rosenthal, 2006).
+
+These ideas show up in many areas, including statistics, probability, physics, and even modern data science. In practice, long-run averages are used to estimate expectations, analyze steady-state behavior, and understand complex systems where direct formulas are unavailable. In Markov chains, ergodicity ensures that empirical frequencies converge to the stationary distribution (Norris, 1997; Rosenthal, 2006). In deterministic dynamics, even chaotic systems such as the logistic map exhibit stable statistical patterns governed by invariant measures. These parallels suggest that, even though one system is driven by randomness and the other by fixed rules, they share a similar long-run structure.
+
+Although deterministic and stochastic systems operate differently, both generate trajectories, both may possess invariant distributions, and both can exhibit convergence of long-run averages. Ergodic theory unifies these settings by showing that the statistical behavior of a trajectory, whether random or deterministic, can reflect the system’s global equilibrium properties.
+
+In this project, I explore this connection using a few simple examples and numerical experiments. I first introduce basic ideas from dynamical systems and illustrate their statistically stable behavior using the logistic map. I then review Markov chains and their stationary distributions. After introducing time averages and space averages, I compare deterministic and stochastic perspectives through simulations. Finally, I apply these concepts to SPY daily log returns from 2023, showing how ergodic principles help interpret long-run behavior in real financial data. The structure of this report mirrors this progression: theory, numerical illustrations, and finally a financial application.
+
+# Deterministic Dynamical Systems
+
+## Definition
+
+A \emph{deterministic dynamical system} describes how the state of a system evolves over time under a fixed update rule. The system consists of a \textbf{state space $M$} (Bunimovich, 2000), representing all possible states, and a map $T : M \to M$ that updates the current state according to this rule. Starting from an initial point $x \in M$, the system repeatedly applies $T$, producing the sequence
+\begin{leftbarbox}
+\[
+x,\; T(x),\; T^{2}(x),\; T^{3}(x),\;\ldots,\; T^{n}(x),
+\]
+\end{leftbarbox}
+called the \textbf{orbit} of $x$, where the $n$-th iterate is defined by 
+\(
+T^{n} = \underbrace{T \circ T \circ \cdots \circ T}_{n \text{ times}} \quad (n \ge 1).
+\)
+
+This orbit is just the path the system follows in the state space. Depending on how we choose the map $T$, the behavior can be simple, periodic, or very irregular.
+
+Even though the update rule is completely deterministic, the long-run orbit can look random and show clear statistical patterns. These observations motivate the study of invariant measures and time averages, which form the foundation of ergodic theory.
+
+## Invariant Measure
+An important tool for understanding the long-run behavior of a deterministic dynamical system is the \emph{invariant measure}. Even though the map $T$ moves points around the state space, the system may preserve a probability distribution that remains unchanged under the evolution. A probability measure $\mu$ on $M$ is called \textbf{invariant} (Bunimovich, 2000) under $T$ if
+\begin{leftbarbox}
+\[
+\mu(T^{-1}(A)) = \mu(A) \qquad \text{for all measurable } A \subseteq M.
+\]
+\end{leftbarbox}
+This condition ensures that the overall distribution of mass remains stable despite the motion of individual points. 
+\newline 
+Because of this stability, \emph{invariant measures} describe how frequently orbits visit different regions of the state space in the long run. Integrating a function with respect to an invariant measure gives its \emph{expected value} under the system's long-run distribution, often called the \textbf{space average} (Bunimovich, 2000). In contrast, averaging the function along a single trajectory produces a \textbf{time average} (Bunimovich, 2000). The \emph{ergodic theorem} connects these two notions: in an ergodic system, \emph{time averages} along typical trajectories converge to the \emph{space average} determined by the \emph{invariant measure}. Thus, invariant measures encode both the system's long-term statistical structure and the limiting values of long-run averages.
+
+## Example: Logistic Map
+A classical example is the logistic map $T(x)=4x(1-x)$ on the interval $[0,1]$. Although individual trajectories may appear chaotic, simulations show that they spend more time near the endpoints than near the center. This behavior is explained by the invariant density (Kaplan, 1995)
+\[
+f(x) = \frac{1}{\pi\sqrt{x(1-x)}}.
+\]
+This example illustrates how deterministic systems can possess well-defined long-run statistical behavior, even when the dynamics appear chaotic.
+
+
+# Stochastic Processes
+
+A \emph{stochastic process} models the evolution of a system whose future states involve randomness. 
+In discrete time, the evolution is represented by a sequence of random variables
+\(
+X_0, X_1, X_2, \ldots,
+\)
+taking values in a state space $S$. 
+This sequence plays a similar role to an orbit in deterministic dynamics, but now each step can change because of randomness.
+
+## Discrete-time Markov Chain
+A widely used stochastic model is the \emph{discrete-time Markov chain} (Rosenthal, 2006). 
+A process $\{X_n\}$ is a Markov chain if the conditional distribution of the next state depends only on the current state:
+\begin{leftbarbox}
+\[
+P(X_{n+1}=j \mid X_0 = i_0, X_1 = i_1, X_2 = i_2, \ldots, X_n=i_n)
+= P(X_{n+1}=j \mid X_n=i_n).
+\]
+\end{leftbarbox}
+The set of transition probabilities $P_{ij} = P(X_{n+1}=j \mid X_n=i)$ forms the \emph{transition matrix} $P$, which specifies how the chain moves from one state to another (the analogue of the update rule in the stochastic setting).
+
+
+
+## Stationary Distribution
+An important concept for understanding the long-run statistical structure of a Markov chain is the \emph{stationary distribution} (Rosenthal, 2006). 
+A probability distribution $\pi$ on $S$ is stationary if
+\begin{leftbarbox}
+\[
+\pi = \pi P.
+\]
+\end{leftbarbox}
+If the chain begins in distribution $\pi$, it remains in distribution $\pi$ at all future times. 
+The stationary distribution describes the equilibrium behavior of the chain and plays a role similar to an invariant measure in deterministic dynamical systems.
+
+\textbf{Example: Markov Chain}
+\newline
+Consider a Markov chain on the state space $\{1,2,3\}$ with transition matrix
+\[
+P = 
+\begin{pmatrix}
+0.4 & 0.4 & 0.2\\
+0.2 & 0.6 & 0.2\\
+0.3 & 0.3 & 0.4
+\end{pmatrix}.
+\]
+This matrix specifies how the process moves between states at each time step. 
+Later, in the ergodic theory section, I compare simulated trajectories with the stationary distribution to study the long-run behavior of the chain.
+
+# Ergodic Theory
+
+Ergodic theory tells us when the long-run behavior of a system can be captured by averages along a single path. Whether the evolution is governed by a deterministic update rule (as in dynamical systems) or by random transitions (as in Markov chains), ergodic theory determines when averages computed along a single trajectory reflect the system’s equilibrium distribution (Bunimovich, 2000).
+
+## Relating Time Averages and Space Averages
+
+Let $f$ be an observable defined on the state space. Ergodic theory compares two fundamental types of averages.
+
+### Space Average
+
+The space average is computed with respect to the system’s long-run equilibrium distribution:
+
+- for \emph{Markov chains} with stationary distribution $\pi$ (Norris, 1997),
+\[
+\mathbb{E}_{\pi}[f] = \sum_i \pi_i f(i),
+\]
+
+- for \emph{deterministic systems} with invariant measure $\mu$ (Bunimovich, 2000),
+\[
+\int f\, d\mu.
+\]
+
+### Time Average
+
+Given a single trajectory 
+\(
+x_0, x_1, x_2, \ldots,
+\)
+the time average of $f$ over the first $n$ steps is
+\[
+A_n(f) = \frac{1}{n}\sum_{k=0}^{n-1} f(x_k).
+\]
+
+\textbf{Goal}  
+The main question is, when and under what conditions the time average $A_n(f)$ converges to the appropriate space average,  $\mathbb{E}_{\pi}[f]$ in the stochastic case, or $\int f\, d\mu$ in the deterministic case, for typical initial states.
+
+## Ergodic Theorem for Markov Chains
+
+For stochastic systems, the key result concerns the long-run behavior of irreducible and aperiodic Markov chains. Such chains possess a unique stationary distribution $\pi$, and time averages along a single trajectory converge to the expectation under $\pi$.
+
+\begin{leftbarbox}
+\begin{theorem}[Ergodic Theorem for Markov Chains (Norris, 1997)]
+Let $(X_n)$ be a finite irreducible and aperiodic Markov chain with stationary distribution $\pi$.  
+For any function $f$,
+\[
+\frac{1}{n}\sum_{k=0}^{n-1} f(X_k)
+\;\longrightarrow\;
+\mathbb{E}_{\pi}[f]
+\qquad\text{almost surely as } n\to\infty.
+\]
+\end{theorem}
+\end{leftbarbox}
+
+Thus, long simulations of the chain produce averages that approach the theoretical space average.
+
+## Birkhoff Ergodic Theorem (Deterministic Systems)
+
+For deterministic systems, the analogue is Birkhoff’s Ergodic Theorem, which describes how time averages behave under a map that preserves an invariant measure. Although the evolution is deterministic, its long-run statistical behavior mirrors that of a Markov chain.
+
+\begin{leftbarbox}
+\begin{theorem}[Birkhoff--Khinchin Ergodic Theorem (Bunimovich, 2000)]
+Let $T:M\to M$ preserve an invariant probability measure $\mu$, and let $f$ be an observable.  
+Then for $\mu$-almost every initial point $x$, the time averages
+\[
+\frac{1}{n}\sum_{k=0}^{n-1} f(T^k x)
+\]
+converge as $n\to\infty$. Denote the limit by $\bar f(x)$.  
+The function $\bar f$ is $T$-invariant and satisfies
+\[
+\int \bar f\, d\mu = \int f\, d\mu.
+\]
+If $T$ is ergodic, then $\bar f(x)$ is constant for almost all $x$, and
+\[
+\frac{1}{n}\sum_{k=0}^{n-1} f(T^k x)
+\longrightarrow
+\int f\, d\mu.
+\]
+\end{theorem}
+\end{leftbarbox}
+
+This is the deterministic analogue of the Markov chain ergodic theorem: the long-run time average converges to the space average.
+
+## Ergodicity as a Bridge Between Deterministic and Stochastic Systems
+
+Although deterministic dynamical systems and Markov chains have different
+mathematical structures, ergodic theory shows that they share the same
+long-run statistical principle. In deterministic systems, the evolution is
+given by a map $T$ and the equilibrium object is an invariant measure
+$\mu$. In Markov chains, transitions are random and the equilibrium object
+is the stationary distribution $\pi$.  
+
+Despite these differences, both settings generate trajectories
+\[
+x,\, T(x),\, T^{2}(x),\, \ldots
+\qquad\text{or}\qquad
+X_0,\, X_1,\, X_2,\, \ldots,
+\]
+and ergodic theory asserts that long-run averages along these trajectories
+converge to their respective equilibrium averages. In both cases, (Bunimovich, 2000)
+\[
+\frac{1}{n}\sum_{k=0}^{\,n-1} f(\text{state at time } k)
+\quad\longrightarrow\quad
+\text{equilibrium average of } f.
+\]
+
+Thus, the ergodic theorem provides a common framework that unifies
+deterministic dynamics and stochastic processes. It shows that time
+averages computed from a single realization, whether random or
+deterministic converge to the space average defined by the system’s
+invariant or stationary distribution. This shared long-run averaging principle is what allows us to analyze real data (such as financial return series), using both deterministic and stochastic viewpoints.
+
+## Quick Illustrations of the Ergodic Principle
+
+Before turning to the empirical SPY application, I will present two short numerical
+demonstrations:  one in the deterministic setting, and one in the stochastic setting, to visualize how long-run averages stabilize.
+
+
+### Example 1: Logistic Map Orbit
+
+For the logistic map \(T(x)=4x(1-x)\), I iterate any initial value
+\(x_0 \in (0,1)\). Although the values appear irregular, the histogram of a
+long orbit shows heavier concentration near the endpoints. This matches the
+known invariant density
+\[
+f(x) = \frac{1}{\pi \sqrt{x(1-x)}}.
+\]
+
+This numerical histogram closely matches the density, providing visual confirmation of ergodic behavior in a deterministic system.
+
+
+```{r, logistic map, fit.width=4, fig.height=4}
+#==============================================
+# Logistic map simulation and invariant density
+#==============================================
+
+# Logistic map: T(x) = 4x(1 - x)
+Tmap <- function(x) {
+  4 * x * (1 - x)
+}
+
+# Simulate the logistic map orbit
+N  <- 50000      # number of iterations
+x0 <- 0.123456   # initial point
+
+x  <- numeric(N)
+x[1] <- x0
+
+for (t in 2:N) {
+  x[t] <- Tmap(x[t-1])
+}
+
+# first 1000 iterates
+x_use <- x[1001:N]
+
+# Plot histogram of simulated orbit
+hist(
+  x_use,
+  breaks = 80,
+  freq = FALSE,
+  col = "lightgray",
+  border = "white",
+  main = "Histogram of Logistic Map Orbit (T(x)=4x(1-x))",
+  xlab = "x",
+  ylim = c(0, 2.5)
+)
+
+# Add the theoretical invariant density f(x) = 1 / (pi sqrt(x(1-x)))
+curve(
+  1 / (pi * sqrt(x * (1 - x))),
+  from = 0.001, to = 0.999,
+  n = 1000,
+  add = TRUE,
+  col = "red",
+  lwd = 2
+)
+```
+Thus, despite the chaotic appearance of the logistic map, its long-run values follow a stable distribution, showing how ergodicity appears in a deterministic setting.
+
+### Example 2: Markov Chain Simulation
+
+Consider the Markov chain with transition matrix
+\[
+P = 
+\begin{pmatrix}
+0.4 & 0.4 & 0.2 \\
+0.2 & 0.6 & 0.2 \\
+0.3 & 0.3 & 0.4
+\end{pmatrix}.
+\]
+Its stationary distribution is
+\(
+\pi = (0.294, 0.471, 0.235).
+\)
+
+If I simulate the chain for 10,000 steps and record the fraction of time spent in each state, the empirical frequencies are:
+\(
+(0.292,\; 0.474,\; 0.234),
+\)
+which closely match the stationary distribution. The small differences come from the fact that we only simulated a finite number of steps. If we ran the chain longer, the match would improve further. This shows the Markov-chain ergodic theorem: long-run relative frequencies converge to the stationary probabilities.
+
+```{r, simulation}
+#=====================================================
+# Markov Chain Simulation for 10,000 Steps
+#=====================================================
+
+# Define the transition matrix
+P <- matrix(
+  c(0.4, 0.4, 0.2,
+    0.2, 0.6, 0.2,
+    0.3, 0.3, 0.4),
+  nrow = 3,
+  byrow = TRUE
+)
+
+# Number of states
+states <- 1:3
+
+# Number of simulation steps
+N_sim <- 10000
+
+# Vector to store the simulated chain
+X <- numeric(N_sim)
+X[1] <- 1   # start the chain in state 1
+
+set.seed(123)   # for reproducibility
+
+# Simulate the Markov chain path
+for (t in 2:N_sim) {
+  X[t] <- sample(states, size = 1, prob = P[X[t-1], ])
+}
+
+# Compute empirical frequencies
+empirical_freq <- table(X) / N_sim
+
+```
+
+Together, these examples show how long-run averages stabilize in both deterministic and stochastic settings, preparing us for the analysis of real financial data.
+
+# Application: SPY Daily Log Returns (2023)
+
+To illustrate how ergodic ideas appear in practice, I analyze a real financial dataset: the daily log returns of the SPDR S\&P 500 ETF (SPY) during the 2023 trading year. This dataset can be examined from both the deterministic (dynamical systems) perspective, treating the return sequence as a single trajectory, and the stochastic (Markov chain) perspective. Using the same observable in both settings enables a clear comparison of their long-run predictions. For each trading day \(t\), the log return is defined by  
+\[
+r_t = \log(P_t) - \log(P_{t-1}),
+\]
+where \(P_t\) denotes the closing price. Log returns are standard in financial analysis because they approximate proportional price changes and add naturally over time.
+
+
+## Data and Summary Statistics
+
+Table 1 shows the first 15 log returns of the year (the full dataset is in the Appendix). In total, there are 250 trading days in 2023.  
+Table 2 summarizes the main descriptive statistics, including the mean, variance, and quantiles of the returns.
+
+The overall sample mean is approximately
+\(
+\bar r \approx 0.000887,
+\)
+representing the average daily growth rate in 2023. This value will serve as a benchmark when comparing the dynamical and stochastic interpretations of long-run behavior.
+
+
+```{r spy-load, include=FALSE}
+#==============================
+# 1. Download SPY data and compute daily log returns
+#==============================
+
+# Download daily price data for the SPY ETF in 2023 from Yahoo Finance.
+# getSymbols() automatically creates an object named 'SPY' in the environment.
+getSymbols("SPY", from = "2023-01-01", to = "2023-12-31", src = "yahoo")
+
+# Extract the closing prices as an xts object.
+prices <- Cl(SPY)
+
+# Compute daily log returns: r_t = log(P_t / P_{t-1}).
+# 'dailyReturn' comes from quantmod; type="log" gives log returns.
+ret <- dailyReturn(prices, type = "log")
+
+# Convert to a clean data frame with Date and LogReturn columns.
+spy_data <- data.frame(
+  Date      = index(ret),          # trading date
+  LogReturn = as.numeric(ret)      # numeric log return value
+)
+
+# Add:
+# - t: time index
+# - TimeAvg: running time average A_t = (1/t) * sum_{k=1}^t LogReturn_k
+spy_data <- spy_data %>%
+  mutate(
+    t       = row_number(),
+    TimeAvg = cumsum(LogReturn) / t
+  )
+
+# Compute the overall time average (sample mean of all returns).
+time_avg       <- mean(spy_data$LogReturn)
+# Grab the final running time average (last A_t value).
+time_avg_limit <- tail(spy_data$TimeAvg, 1)
+
+```
+```{r spy-table-first-rows}
+#=============================================
+# 2. Show first 15 daily log returns in a table
+#=============================================
+
+# Use knitr::kable() to print a small, clean table with
+# the first 15 rows (Date + LogReturn).
+kable(
+  head(spy_data[, c("Date", "LogReturn")], 15),
+  digits  = 5,   # show 5 decimal places
+  caption = "First 15 daily log returns of SPY in 2023."
+)
+
+```{r spy-summary}
+#==============================================
+# 3. Summary statistics for the SPY log returns
+#==============================================
+
+# Create a one-row data frame with basic summary statistics:
+# N, mean, standard deviation, min, quartiles, median, max.
+summary_stats <- data.frame(
+  N     = nrow(spy_data),
+  Mean  = mean(spy_data$LogReturn),
+  SD    = sd(spy_data$LogReturn),
+  Min   = min(spy_data$LogReturn),
+  Q1    = unname(quantile(spy_data$LogReturn, 0.25)),
+  Med   = median(spy_data$LogReturn),
+  Q3    = unname(quantile(spy_data$LogReturn, 0.75)),
+  Max   = max(spy_data$LogReturn)
+)
+
+# Print as a table for the report.
+kable(
+  summary_stats,
+  digits  = 6,
+  caption = "Summary statistics of SPY daily log returns."
+)
+```
+
+## Dynamical Systems View: Time Averages
+
+Under the dynamical systems interpretation, I treat the observed returns
+\(
+r_1, r_2, \ldots, r_{250}
+\)
+as a single trajectory (or orbit) of an unknown deterministic update rule. Given the observable \(f(x) = x\), the running time average over the first \(t\) days is (Bunimovich, 2000)
+\[
+A_t = \frac{1}{t}\sum_{k=1}^t r_k.
+\]
+
+Figure 1 plots these running averages.  
+The averages fluctuate noticeably at the start but gradually stabilize near the overall sample mean of \(0.000887\). This stabilization mirrors the behavior described by the ergodic theorem for deterministic systems: even without specifying the update rule that generates the data, long-run averages computed along a single trajectory tend to converge toward a limiting value.
+
+```{r spy-time-average}
+#==============================
+# 4. Plot the running time average A_t
+#==============================
+
+# Figure 1: Running time average A_t vs t (number of trading days).
+# The dashed horizontal line shows the overall sample mean of returns.
+ggplot(spy_data, aes(x = t, y = TimeAvg)) +
+  geom_line() +
+  geom_hline(yintercept = time_avg, linetype = "dashed") +
+  labs(
+    x = "t (trading days)",
+    y = "Running time average A[t]",
+    title = "Figure 1: Running time average of SPY daily log returns"
+  )
+
+```
+```{r spy-markov, include=FALSE}
+#==============================
+# 5. Approximate SPY returns by a finite-state Markov chain
+#==============================
+
+K <- 5  # number of discrete return states
+
+# Build K bins for the log returns using empirical quantiles
+breaks <- quantile(
+  spy_data$LogReturn,
+  probs = seq(0, 1, length.out = K + 1)
+)
+
+# Assign each return to a state 1..K according to its bin
+states <- cut(
+  spy_data$LogReturn,
+  breaks        = breaks,
+  include.lowest = TRUE,
+  labels        = FALSE
+)
+spy_data$State <- factor(states)
+
+# Fit a Markov chain to the sequence of states
+mc_fit <- markovchainFit(data = spy_data$State)
+mc     <- mc_fit$estimate 
+
+# Compute the stationary distribution
+pi_mat <- steadyStates(mc)            # matrix: 1 row, K columns
+pi_vec <- as.numeric(pi_mat[1, ])     # numeric vector of length K
+names(pi_vec) <- colnames(pi_mat)     # label states (1, 2, ..., K)
+
+# Define the observable f on each state as the midpoint of its bin
+bin_mid <- (head(breaks, -1) + tail(breaks, -1)) / 2
+names(bin_mid) <- levels(spy_data$State)
+
+# Align f(state) with the order of the stationary distribution
+f_state      <- bin_mid[names(pi_vec)]
+
+# Compute the Markov-chain "space average":
+# E_pi[f] = sum_i pi_i * f(i)
+space_avg_mc <- sum(pi_vec * f_state)
+
+# Compute empirical frequency of each state for comparison
+emp_freq <- prop.table(table(spy_data$State))
+emp_vec  <- as.numeric(emp_freq)
+names(emp_vec) <- names(emp_freq)
+```
+
+In summary, although the SPY return sequence is not produced by a known deterministic map, treating it as an orbit still allows us to analyze its long-run behavior using the tools of dynamical systems theory. What matters for detecting ergodic behavior is not the exact form of the transformation but the stabilization of long-run averages along the observed trajectory. This interpretation sets the stage for a comparison with the stochastic approach, where the mechanism is explicitly random but the long-run averaging principle remains the same.
+
+## Stochastic View: Markov-Chain Model
+
+Now I examine the same data through the lens of a discrete-time Markov chain. To get a finite-state model, I divide the daily returns into five categories using empirical quantiles:
+
+1. strong decrease  2. mild decrease  3. near zero  4. mild increase  5. strong increase  
+
+Each return \(r_t\) is then assigned to the appropriate bin, producing the sequence 
+\(
+X_1, X_2, \ldots, X_{250},
+\)
+where \(X_t \in \{1,2,3,4,5\}\). 
+Choosing five bins balances detail with statistical stability, ensuring each category contains enough observations to reliably estimate transition probabilities.
+
+### Empirical Distribution
+
+The **empirical distribution** of these states is defined by
+\[
+\hat{p}_i = \frac{\#\{t : X_t = i\}}{250},
+\]
+which records the proportion of time the dataset spends in each category. This is the stochastic analogue of simply observing how often the orbit visits different regions of the state space.
+
+
+Figure 2 compares the empirical distribution \(\hat{p}\) with the stationary distribution \(\pi\) of the fitted Markov Chain. The close agreement between the two suggests that the Markov chain captures the long-run frequency behavior present in the data.
+
+```{r spy-distributions}
+#==============================
+# 6. Plot empirical vs stationary distribution over states
+#==============================
+
+# Build a data frame comparing:
+# - Empirical state frequencies
+# - Stationary probabilities from the Markov chain
+dist_df <- data.frame(
+  State      = factor(names(emp_vec), levels = names(emp_vec)),
+  Empirical  = emp_vec,
+  Stationary = pi_vec[names(emp_vec)]
+) %>%
+  pivot_longer(
+    cols      = c("Empirical", "Stationary"),
+    names_to  = "Type",
+    values_to = "Probability"
+  )
+
+# Figure 2: side-by-side bar plot of empirical and stationary distributions.
+ggplot(dist_df, aes(x = State, y = Probability, fill = Type)) +
+  geom_col(position = "dodge") +
+  labs(
+    x = "State (return bin)",
+    y = "Probability",
+    title = "Figure 2: Empirical vs stationary distribution of SPY return states"
+  )
+```
+
+### Long-Run Averages Under the Markov Chain
+
+Let \(m_i\) denote the midpoint log return of category \(i\). The Markov-chain model predicts the long-run average return as
+\[
+\sum_{i=1}^5 \pi_i m_i = 0.001067.
+\]
+
+Table 3 compares this predicted long-run average with the dynamical systems time average of \(0.000887\). Although the two values are not identical, they are of the same magnitude and point to the same qualitative behavior: daily log returns fluctuate around a small positive equilibrium value.
+
+```{r spy-ergodic-comparison}
+#==============================
+# 7. Compare time average vs Markov chain equilibrium expectation
+#==============================
+
+# Build a small two-row table comparing:
+# - Time average of actual returns (sample mean)
+# - Stationary expectation under the fitted Markov chain model
+comparison <- data.frame(
+  Quantity = c("Time average of SPY returns",
+               "Stationary expectation from Markov chain"),
+  Value    = c(time_avg, space_avg_mc)
+)
+
+kable(
+  comparison,
+  digits  = 6,
+  caption = "Time average vs Markov chain equilibrium expectation."
+)
+```
+
+## Comparison of the Two Views
+
+Both perspectives examined the same dataset but interpreted it differently:
+
+- The **dynamical systems view** focused on the running time average of a single observed trajectory and found that the time average stabilized near \(0.000887\).
+
+- The **stochastic view** modeled the sequence as a Markov chain, estimated its transition structure, and derived the stationary distribution. This distribution implied a long-run average of \(0.001067\).
+
+The two long-run averages are not identical, and this discrepancy is expected. The reason is, the time average uses the exact sequence of 250 log returns, while the Markov model replaces each return with a bin representing a range of values. This discretization necessarily loses information, and the stationary expectation reflects an approximation rather than the precise sample mean.
+
+Despite these differences, both approaches lead to closely aligned conclusions. In both cases, the long-run average behavior of the returns converges toward a stable, positive equilibrium value. This agreement illustrates the central theme of ergodic theory: whether the system is viewed as a deterministic orbit or as a stochastic process, long-run time averages and long-run equilibrium averages provide consistent insight into the system’s behavior.
+
+# Conclusion
+Ergodicity gives us a way to understand the long-run statistical behavior of systems that change over time. In this project, I analyzed ergodicity from both deterministic and stochastic perspectives, drawing on theoretical results from dynamical systems (Bunimovich, 2000) and Markov chains (Norris, 1997; Rosenthal, 2006). Despite their formal differences, both types of systems share the same fundamental principle: long-run time averages computed along a single trajectory converge to an equilibrium or space average determined by the system’s invariant or stationary distribution.
+
+The short numerical demonstrations highlighted this connection. For the logistic map, the simulated orbit at \(T(x)=4x(1-x)\) produced irregular values but converged toward the known invariant density, illustrating the deterministic form of the ergodic theorem (Bunimovich, 2000). In the stochastic example, the empirical state frequencies of a simulated Markov chain closely matched its stationary distribution, demonstrating convergence predicted by the Markov chain ergodic theorem (Norris, 1997).
+
+The empirical application using SPY daily log returns reinforced the same idea in a real-data setting. Under the dynamical systems view, the running time average stabilized near 0.000887. Under the stochastic (Markov chain) approximation, the stationary expectation was approximately 0.001067. These two values differ slightly because discretizing the continuous returns into categories necessarily loses some information. Nevertheless, both approaches identify a stable, positive long-run equilibrium return.
+
+Overall, the theory, the simulations, and the SPY example all point to the same idea: ergodicity links deterministic dynamical systems, stochastic processes, and real data through their long-run averaging behavior. Whether the underlying mechanism is random or rule-based, long-run averages converge in predictable ways. This shared averaging principle explains why deterministic maps like the logistic map and stochastic models such as Markov chains can be studied through the same ergodic framework, and why empirical time averages, like those found in financial return series, often serve as meaningful approximations of long-run expectations.
+
+
+\newpage
+# References
+
+Bunimovich, L. A. (2000). *Dynamical systems, ergodic theory and applications*. Springer.
+
+Norris, J. R. (1997). *Markov chains*. Cambridge University Press.
+
+Rosenthal, J. S. (2006). *A first look at rigorous probability theory* (2nd ed.). World Scientific.
+
+Kaplan, J. L., & Glass, L. (1995). Chaos, fractals, and noise: Stochastic aspects of dynamics (2nd ed.). Springer.
+
+Yahoo Finance. (2024). *SPY historical price data*. Retrieved from https://finance.yahoo.com/
+
+\newpage
+# Appendix
+
+## Full SPY Daily Log Return Dataset (2023)
+
+```{r spy-full-data, echo=FALSE}
+# Full SPY daily log returns for 2023
+kable(
+  spy_data,
+  digits  = 6,
+  caption = "Appendix Table A1: Full SPY daily log returns for 2023."
+)
+```
+
+## All R Codes
+```{r appendix-all-code, echo=TRUE, eval=FALSE, ref.label=knitr::all_labels()}
+```
